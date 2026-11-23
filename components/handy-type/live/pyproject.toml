@@ -1,0 +1,13 @@
+[project]
+name = "handy-live"
+version = "0.1.0"
+description = "Live caption demo for Handy dictation: the streaming speech worker"
+requires-python = ">=3.12,<3.13"
+license = "PolyForm-Noncommercial-1.0.0"
+dependencies = ["sherpa-onnx>=1.12", "numpy>=2"]
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]

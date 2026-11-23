@@ -1,0 +1,81 @@
+#!/bin/bash
+# vidcheck: examine a video without a screen.
+#
+# usage: vidcheck VIDEO [--frames N] [--play T,T,...]
+#
+# Prints the facts (length, size, frame rate, audio), finds black, frozen and
+# silent parts, and writes a contact sheet: one PNG with N frames from the
+# whole video and their times. Read the PNG to see the video.
+#
+# --play T,...  Also opens the video in mpv in a private headless sway (drawn
+#               with the GPU) at each time T, paused, and takes a screenshot.
+#               This proves that the player shows the video.
+#
+# Output files go to $VIDCHECK_OUT (default ~/.cache/vidcheck). They never
+# open a window on the desktop.
+set -eu
+V=$(realpath "$1"); shift
+N=12; PLAY=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --frames) N=$2; shift 2 ;;
+        --play) PLAY=$2; shift 2 ;;
+        *) echo "unknown option $1" >&2; exit 2 ;;
+    esac
+done
+OUT=${VIDCHECK_OUT:-$HOME/.cache/vidcheck}
+mkdir -p "$OUT"
+base=$OUT/$(basename "${V%.*}")
+
+echo "== facts"
+ffprobe -v error -show_entries format=duration,size:stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate,channels \
+    -of default=nw=1 "$V" | sed 's/^/  /'
+DUR=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$V")
+
+echo "== problems (empty means none)"
+ffmpeg -hide_banner -nostats -i "$V" \
+    -vf "blackdetect=d=0.5:pix_th=0.10,freezedetect=n=0.001:d=2" \
+    -af "silencedetect=n=-45dB:d=1.5" -f null - 2>&1 |
+    grep -E 'black_start|freeze_start|freeze_duration|silence_start|silence_end' |
+    sed -E 's/^\[[^]]*\] /  /'
+if ! ffprobe -v error -select_streams a -show_entries stream=index -of csv=p=0 "$V" | grep -q .; then
+    echo "  no audio track"
+else
+    ffmpeg -hide_banner -nostats -i "$V" -af volumedetect -f null - 2>&1 |
+        grep -E 'mean_volume|max_volume' | sed -E 's/^\[[^]]*\] /  /'
+fi
+
+echo "== contact sheet"
+cols=4; rows=$(( (N + cols - 1) / cols ))
+step=$(python3 -c "print($DUR / $N)")
+ffmpeg -hide_banner -loglevel error -y -i "$V" -vf \
+    "fps=1/$step,scale=480:-1,drawtext=text='%{pts\\:hms}':x=8:y=8:fontsize=20:fontcolor=white:box=1:boxcolor=black@0.6:boxborderw=4,tile=${cols}x${rows}:padding=4:color=black" \
+    -frames:v 1 "$base-sheet.png"
+echo "  $base-sheet.png ($N frames, one every $(printf '%.2f' "$step") s)"
+
+if [ -n "$PLAY" ]; then
+    echo "== headless playback"
+    D=$(mktemp -d)
+    printf 'exec printenv WAYLAND_DISPLAY > %s/wd\n' "$D" >"$D/c"
+    env -u WAYLAND_DISPLAY -u SWAYSOCK -u I3SOCK WLR_BACKENDS=headless WLR_LIBINPUT_NO_DEVICES=1 \
+        WLR_RENDERER=gles2 WLR_RENDER_DRM_DEVICE="${VIDCHECK_DRM:-/dev/dri/renderD128}" \
+        sway -c "$D/c" >"$D/sway.log" 2>&1 &
+    S=$!
+    for _ in $(seq 1 50); do [ -s "$D/wd" ] && break; sleep 0.1; done
+    WD=$(cat "$D/wd" 2>/dev/null)
+    if [ -z "$WD" ] || [ "$WD" = "${WAYLAND_DISPLAY:-wayland-1}" ]; then
+        echo "  refusing: no private headless display" >&2
+    else
+        for t in ${PLAY//,/ }; do
+            WAYLAND_DISPLAY=$WD mpv --start="$t" --pause --ao=null --osd-level=0 \
+                --force-window=yes --really-quiet "$V" &
+            M=$!
+            sleep 2
+            f=$base-play-$t.png
+            WAYLAND_DISPLAY=$WD grim "$f" && echo "  t=$t $f"
+            kill "$M" 2>/dev/null; wait "$M" 2>/dev/null || true
+        done
+    fi
+    kill "$S" 2>/dev/null; wait "$S" 2>/dev/null || true
+    rm -rf "$D"
+fi

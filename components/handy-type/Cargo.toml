@@ -1,0 +1,14 @@
+[package]
+name = "handy-type"
+version = "0.1.0"
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+description = "Fast native Wayland typer for Handy dictation"
+repository = "https://github.com/tonywonguf/handy-type"
+
+[dependencies]
+libc = "0.2.191"
+wayland-client = "0.31"
+wayland-protocols-misc = { version = "0.3", features = ["client"] }
+wayland-protocols-wlr = { version = "0.3", features = ["client"] }
+xkbcommon = { version = "0.7", default-features = false }

@@ -1,0 +1,10 @@
+#!/bin/sh
+# Keep s1-mini loaded on the Handy Ollama server (port 11435), fully on the GPU.
+# If part of it runs on the CPU, load it again so that it takes free GPU memory.
+H=127.0.0.1:11435
+curl -sf -m 30 -o /dev/null "http://$H/api/generate" -d '{"model":"s1-mini","keep_alive":-1}' || exit 1
+if ! OLLAMA_HOST=$H ollama ps | grep -q '100% GPU'; then
+  curl -sf -m 30 -o /dev/null "http://$H/api/generate" -d '{"model":"s1-mini","keep_alive":0}'
+  sleep 1
+  curl -sf -m 30 -o /dev/null "http://$H/api/generate" -d '{"model":"s1-mini","keep_alive":-1}'
+fi

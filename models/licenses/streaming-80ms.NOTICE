@@ -1,0 +1,11 @@
+NeMo streaming fast-conformer transducer, English, 80 ms chunks, int8
+
+Original model: nvidia/stt_en_fastconformer_hybrid_large_streaming_multi
+by NVIDIA, licensed under CC-BY-4.0 (see CC-BY-4.0.txt).
+https://huggingface.co/nvidia/stt_en_fastconformer_hybrid_large_streaming_multi
+
+ONNX export and int8 quantization by the k2-fsa sherpa-onnx project:
+https://huggingface.co/csukuangfj/sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8
+
+Modifications in saola: the folder is packed as a .tar.gz archive without
+the test_wavs folder. The model files are not changed.

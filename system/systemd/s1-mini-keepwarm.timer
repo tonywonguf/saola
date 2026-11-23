@@ -1,0 +1,10 @@
+[Unit]
+Description=Keep the s1-mini model loaded in Ollama every minute
+
+[Timer]
+OnBootSec=30s
+OnUnitActiveSec=60s
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

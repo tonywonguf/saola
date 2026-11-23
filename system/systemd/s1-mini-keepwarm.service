@@ -1,0 +1,8 @@
+[Unit]
+Description=Keep the s1-mini model loaded in Ollama for Handy cleanup
+After=ollama-handy.service
+Wants=ollama-handy.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/s1-mini-keepwarm

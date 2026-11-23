@@ -1,0 +1,9 @@
+[Unit]
+Description=Start a handy-sweep check each time Handy saves a dictation
+
+[Path]
+PathModified=%h/.local/share/com.pais.handy/history.db
+Unit=handy-sweep.service
+
+[Install]
+WantedBy=default.target

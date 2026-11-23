@@ -1,0 +1,10 @@
+[Unit]
+Description=handy-guard: exact custom-word rules between Handy and the S1-mini cleanup server
+After=ollama-handy.service
+
+[Service]
+ExecStart=%h/.local/bin/handy-guard serve --listen 127.0.0.1:11436 --upstream 127.0.0.1:11435
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

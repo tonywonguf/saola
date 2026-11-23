@@ -1,0 +1,28 @@
+# Hardened copy of the handy-guard user unit. Install with:
+#   cp contrib/handy-guard.service ~/.config/systemd/user/handy-guard.service
+#   systemctl --user daemon-reload && systemctl --user restart handy-guard
+[Unit]
+Description=handy-guard: exact custom-word rules between Handy and the S1-mini cleanup server
+After=ollama-handy.service
+Wants=ollama-handy.service
+
+[Service]
+ExecStart=%h/.local/bin/handy-guard serve --listen 127.0.0.1:11436 --upstream 127.0.0.1:11435
+Restart=on-failure
+RestartSec=1
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+# The request log. The leading "-" keeps the unit startable when the folder does not exist yet.
+ReadWritePaths=-%h/.local/state/handy-guard
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=64M
+
+[Install]
+WantedBy=default.target

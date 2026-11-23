@@ -1,0 +1,63 @@
+#!/usr/bin/env python3
+"""Sets the Handy settings that saola needs. Stdlib only.
+
+usage: saola-configure-handy SETTINGS_JSON HANDY_TYPE_PATH [--dry-run]
+
+Handy writes its settings file while it runs. Stop Handy before you use this
+script. The caller (install.sh) makes the backup.
+"""
+import json
+import sys
+
+PROMPT_ID = "s1_mini_cleanup"
+PROMPT = "[Styling: semi-formal] [Structure: prose] [Context: general]\n${output}"
+CHANGES = {
+    "selected_model": "handy-computer/parakeet-tdt-0.6b-v2-gguf/parakeet-tdt-0.6b-v2-Q8_0.gguf",
+    "post_process_enabled": True,
+    "post_process_provider_id": "custom",
+    "post_process_selected_prompt_id": PROMPT_ID,
+    "paste_method": "external_script",
+    "overlay_style": "none",
+}
+
+
+def apply(s, handy_type):
+    s.update(CHANGES)
+    s["external_script_path"] = handy_type
+    providers = s.setdefault("post_process_providers", [])
+    custom = next((p for p in providers if p.get("id") == "custom"), None)
+    if custom is None:
+        custom = {"id": "custom", "label": "Custom", "allow_base_url_edit": True,
+                  "models_endpoint": "/models", "supports_structured_output": False}
+        providers.append(custom)
+    custom["base_url"] = "http://localhost:11436/v1"
+    s.setdefault("post_process_models", {})["custom"] = "s1-mini"
+    prompts = [p for p in s.get("post_process_prompts", []) if p.get("id") != PROMPT_ID]
+    prompts.append({"id": PROMPT_ID, "name": "S1-mini cleanup", "prompt": PROMPT})
+    s["post_process_prompts"] = prompts
+    return s
+
+
+def main(argv):
+    if len(argv) < 3:
+        print(__doc__, file=sys.stderr)
+        return 2
+    path, handy_type = argv[1], argv[2]
+    with open(path) as f:
+        data = json.load(f)
+    before = json.dumps(data["settings"], sort_keys=True)
+    apply(data["settings"], handy_type)
+    if json.dumps(data["settings"], sort_keys=True) == before:
+        print("  Handy settings are already correct")
+        return 0
+    if "--dry-run" in argv:
+        print("  would change the Handy settings (model, cleanup on port 11436, handy-type)")
+        return 0
+    with open(path, "w") as f:
+        json.dump(data, f, indent=2)
+    print("  Handy settings changed")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv))

@@ -1,0 +1,4 @@
+# id	file	sha256	bytes	license	upstream
+parakeet-tdt-v2	parakeet-tdt-0.6b-v2-Q8_0.gguf	f0d0e99cebb6d3b83f1f7069b82b5d3c2e39a54545b0da039cb4bafd9c4e5caa	729574912	CC-BY-4.0	https://huggingface.co/handy-computer/parakeet-tdt-0.6b-v2-gguf/resolve/main/parakeet-tdt-0.6b-v2-Q8_0.gguf
+s1-mini	s1-mini-q4_k_m.gguf	3b41ebe2502cbd03e811d5d16b022f5ab551eda58d62597d152f89535003c634	484219808	Apache-2.0 + name term	https://huggingface.co/superwhisper/s1-mini-GGUF/resolve/main/s1-mini-q4_k_m.gguf
+streaming-80ms	sherpa-onnx-nemo-streaming-fast-conformer-transducer-en-80ms-int8.tar.gz	71e1063fe448fdf44683445f042135ffd466cf8b7e1cb9a7abdae602603a1c40	100137708	CC-BY-4.0	-

@@ -1,0 +1,56 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# The jobs only read the code. The token cannot write to the repository.
+permissions:
+  contents: read
+
+jobs:
+  rust:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        crate: [handy-guard, handy-type, handy-glow]
+    steps:
+      - uses: actions/checkout@v4
+      - name: System libraries
+        run: sudo apt-get update && sudo apt-get install -y libwayland-dev libxkbcommon-dev pkg-config
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: components/${{ matrix.crate }}
+      - name: Tests
+        working-directory: components/${{ matrix.crate }}
+        run: cargo test --locked
+
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v5
+      - name: handy-sweep tests
+        run: python3 -m unittest discover components/handy-sweep/tests
+      - name: handy-live tests
+        working-directory: components/handy-type/live
+        run: uv run --python 3.12 --group dev pytest -q tests
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck -S warning install.sh scripts/*.sh
+      - name: Model license files
+        run: |
+          test -f models/licenses/S1-mini.LICENSE
+          test -f models/licenses/S1-mini.NOTICE
+          test -f models/licenses/parakeet-tdt-0.6b-v2.NOTICE
+          test -f models/licenses/streaming-80ms.NOTICE
+          test "$(grep -vc '^#' models/MANIFEST.tsv)" = 3
+      - name: install.sh dry run on an empty home folder
+        run: HOME=$(mktemp -d) ./install.sh --dry-run

@@ -1,0 +1,178 @@
+#!/bin/bash
+# handy-key: one Handy key press, with two Handy setups.
+#
+#   handy-key daily        Home: the daily setup (fast batch model, no overlay)
+#   handy-key daily --raw  Shift+Home: the daily setup without the cleanup step
+#   handy-key demo         Page Up: the demo setup (streaming model with the
+#                          Live overlay, which shows the words while you speak)
+#
+# Handy has one model and one overlay setting, and it reads its settings only
+# when it starts. So a change of setup stops Handy, writes the settings, and
+# starts Handy again (about 2 seconds). A press while a recording runs only
+# stops that recording. After a demo recording, the daily setup comes back by
+# itself when the demo setup was not used for RESTORE_AFTER seconds, so that
+# the next Home press is instant.
+set -u
+
+MODE=${1:-daily}
+ACTION=--toggle-post-process
+[ "${2:-}" = "--raw" ] && ACTION=--toggle-transcription
+
+HANDY=${HANDY_BIN:-$HOME/.local/bin/handy}
+# The process name to stop before a restart (tests use a fake name).
+HANDY_PROC=${HANDY_PROC:-handy}
+DATA=${HANDY_DATA:-$HOME/.local/share/com.pais.handy}
+SETTINGS=$DATA/settings_store.json
+LOG=$DATA/logs/handy.log
+STATE=${XDG_STATE_HOME:-$HOME/.local/state}/handy-key
+RESTORE_AFTER=${HANDY_KEY_RESTORE_AFTER:-20}
+
+DAILY_MODEL=handy-computer/parakeet-tdt-0.6b-v2-gguf/parakeet-tdt-0.6b-v2-Q8_0.gguf
+DEMO_MODEL=handy-computer/parakeet-unified-en-0.6b-gguf/parakeet-unified-en-0.6b-Q8_0.gguf
+
+mkdir -p "$STATE"
+log() { echo "$(date +%T.%3N) $*" >>"$STATE/log"; }
+
+# The setup that Handy uses now: "demo" or "daily".
+current_mode() {
+  python3 -I -c 'import json,sys
+s = json.load(open(sys.argv[1]))["settings"]
+live = s.get("overlay_style") == "live"
+paste = s.get("paste_method") != "none"
+# Any other mix (for example from an older version of this script) is
+# "mixed", so that both keys apply their setup in full.
+print("demo" if live and not paste else "daily" if paste and not live else "mixed")' "$SETTINGS"
+}
+
+# True if a recording runs now: the last start, stop or cancel line in the
+# Handy log is a start.
+recording() {
+  local last
+  last=$(grep -E 'TranscribeAction::(start|stop) called|Initiating operation cancellation' "$LOG" 2>/dev/null | tail -1)
+  [[ $last == *"TranscribeAction::start called"* ]]
+}
+
+# True while Handy can still work on the last recording: the last event is a
+# stop that is less than 10 seconds old. Handy ends a recording in many ways
+# (typed, empty, failed), so the age of the stop is the safe test. The
+# cleanup and the typing always end within 10 seconds.
+busy() {
+  local last stamp
+  last=$(grep -E 'TranscribeAction::(start|stop) called|Initiating operation cancellation' "$LOG" 2>/dev/null | tail -1)
+  [[ $last == *"TranscribeAction::stop called"* ]] || return 1
+  # Log lines start with [YYYY-MM-DD][HH:MM:SS] in UTC.
+  stamp=$(date -u -d "$(echo "$last" | sed -E 's/^\[([0-9-]+)\]\[([0-9:]+)\].*/\1 \2/')" +%s 2>/dev/null) || return 1
+  [ $(($(date -u +%s) - stamp)) -lt 10 ]
+}
+
+# Stops Handy, writes the settings for MODE, and starts Handy again. Returns
+# when Handy is ready for key presses.
+switch_to() {
+  local mode=$1 model overlay lines
+  if [ "$mode" = demo ]; then model=$DEMO_MODEL overlay=live; else model=$DAILY_MODEL overlay=none; fi
+  pkill -x "$HANDY_PROC"
+  for _ in $(seq 1 50); do
+    pgrep -x "$HANDY_PROC" >/dev/null || break
+    sleep 0.1
+  done
+  # The demo only shows the words, so it turns pasting off. The daily
+  # setup gets back the paste method that it had before the demo.
+  python3 -I -c 'import json,os,sys
+p, model, overlay, mode, saved = sys.argv[1:6]
+d = json.load(open(p))
+s = d["settings"]
+s["selected_model"] = model
+s["overlay_style"] = overlay
+if mode == "demo":
+    if s.get("paste_method") != "none":
+        open(saved, "w").write(s.get("paste_method", "external_script"))
+    s["paste_method"] = "none"
+elif os.path.exists(saved):
+    s["paste_method"] = open(saved).read().strip() or "external_script"
+tmp = p + ".tmp"
+json.dump(d, open(tmp, "w"), indent=2)
+os.replace(tmp, p)' "$SETTINGS" "$model" "$overlay" "$mode" "$STATE/daily-paste-method"
+  lines=$(wc -l <"$LOG" 2>/dev/null || echo 0)
+  (cd "$HOME" && setsid -f "$HANDY" --start-hidden >/dev/null 2>&1 9>&-)
+  for _ in $(seq 1 100); do
+    # The log can start again from line 1 when Handy rotates it.
+    if [ "$(wc -l <"$LOG")" -lt "$lines" ]; then lines=0; fi
+    tail -n +"$((lines + 1))" "$LOG" | grep -q 'Shortcuts initialized successfully' && break
+    sleep 0.1
+  done
+  log "switched to $mode"
+}
+
+# Waits until the demo setup was idle for RESTORE_AFTER seconds, then
+# switches back to daily. A newer demo press cancels this wait.
+restore_later() {
+  local gen=$1
+  while :; do
+    sleep "$RESTORE_AFTER"
+    [ "$(cat "$STATE/gen" 2>/dev/null)" = "$gen" ] || exit 0
+    exec 9>"$STATE/lock"
+    flock 9
+    [ "$(cat "$STATE/gen" 2>/dev/null)" = "$gen" ] || exit 0
+    [ "$(current_mode)" = demo ] || exit 0
+    if recording || busy; then
+      flock -u 9
+      continue
+    fi
+    switch_to daily
+    exit 0
+  done
+}
+
+if [ "$MODE" = "--restore-later" ]; then
+  restore_later "$2"
+  exit 0
+fi
+case "$MODE" in daily | demo) ;; *)
+  echo "usage: handy-key daily|demo [--raw]" >&2
+  exit 2
+  ;;
+esac
+
+# Sends one toggle to Handy, then waits (at most 2 s) until the Handy log
+# shows the new start or stop. Then the next press sees the right state.
+toggle_and_wait() {
+  local want=$1 lines
+  lines=$(wc -l <"$LOG" 2>/dev/null || echo 0)
+  "$HANDY" "$ACTION" >/dev/null 2>&1 9>&-
+  for _ in $(seq 1 40); do
+    if [ "$(wc -l <"$LOG")" -lt "$lines" ]; then lines=0; fi
+    tail -n +"$((lines + 1))" "$LOG" | grep -q "TranscribeAction::$want called" && return 0
+    sleep 0.05
+  done
+  log "no '$want' line in the Handy log after 2 s"
+}
+
+PRESSED=$(date +%s%N)
+exec 9>"$STATE/lock"
+flock 9
+
+# A press that waited for the lock came while an earlier press was busy (for
+# example, a second press during the 2-second restart). Ignore it, because
+# it would undo the earlier press.
+if [ "$PRESSED" -lt "$(cat "$STATE/done" 2>/dev/null || echo 0)" ]; then
+  log "$MODE press: ignored (came during an earlier press)"
+  exit 0
+fi
+
+if recording; then
+  # This press stops the recording, whichever key started it.
+  toggle_and_wait stop
+  log "$MODE press: stop"
+  if [ "$(current_mode)" = demo ]; then
+    gen=$(date +%s%N)
+    echo "$gen" >"$STATE/gen"
+    setsid -f "$0" --restore-later "$gen" >/dev/null 2>&1 9>&-
+  fi
+else
+  if [ "$(current_mode)" != "$MODE" ]; then
+    switch_to "$MODE"
+  fi
+  toggle_and_wait start
+  log "$MODE press: start"
+fi
+date +%s%N >"$STATE/done"
