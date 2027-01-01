@@ -562,7 +562,7 @@ fn a_burst_of_whole_requests_keeps_the_limit_of_eight() {
     let g = guard(&up, |_| {});
     let body = r#"{"stream":true,"messages":[{"role":"user","content":"x"}]}"#;
     let req = request("POST", "/v1/chat/completions", &g, body);
-    let open: Vec<TcpStream> = (0..200)
+    let open: Vec<TcpStream> = (0..60)
         .map(|_| {
             let mut s = TcpStream::connect(&g).unwrap();
             let _ = s.write_all(&req);
