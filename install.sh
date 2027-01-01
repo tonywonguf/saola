@@ -38,6 +38,8 @@ MODELS=${SAOLA_MODELS:-$HOME/.local/share/saola/models}
 HANDY_SETTINGS=$HOME/.local/share/com.pais.handy/settings_store.json
 SWAY_CFG=${SWAY_CONFIG:-$HOME/.config/sway/config}
 SWAY_SNIPPET=$HOME/.config/sway/saola.conf
+LIVE_ENV=${XDG_CONFIG_HOME:-$HOME/.config}/handy-live/env
+LIVE_URL='export HANDY_LIVE_CLEANUP_URL=http://127.0.0.1:11436/v1/chat/completions'
 STAMP=$(date +%Y%m%d-%H%M%S)
 UNIT_FILES=(ollama-handy.service handy-guard.service s1-mini-keepwarm.service
   s1-mini-keepwarm.timer handy-sweep.service handy-sweep.path)
@@ -68,6 +70,10 @@ if [ "$UNINSTALL" = 1 ]; then
   if grep -q 'include .*saola.conf' "$SWAY_CFG" 2>/dev/null; then
     backup "$SWAY_CFG"
     do_ sed -i '/# saola dictation/d;/include .*saola.conf/d' "$SWAY_CFG"
+  fi
+  if grep -qxF "$LIVE_URL" "$LIVE_ENV" 2>/dev/null; then
+    backup "$LIVE_ENV"
+    do_ sed -i --follow-symlinks "\\|^$LIVE_URL\$|d" "$LIVE_ENV"
   fi
   echo "  Kept: $MODELS, the dictation archive, Handy and the backups."
   exit 0
@@ -115,6 +121,22 @@ if [ "$DRY" = 1 ]; then
   components/handy-type/scripts/setup.sh --no-handy --dry-run | sed 's/^/  /' || true
 else
   components/handy-type/scripts/setup.sh --no-handy
+fi
+# handy-live asks port 11434 by default. saola has no server there, so another
+# user of the computer could take that port. Use handy-guard.
+if [ -n "${HANDY_LIVE_CLEANUP_URL:-}${HANDY_LIVE_CLEANUP_MODEL:-}" ]; then
+  echo "  this session already has a cleanup address or model for handy-live"
+elif grep -qE '^[^#]*HANDY_LIVE_CLEANUP_(URL|MODEL)=' "$LIVE_ENV" 2>/dev/null; then
+  echo "  $LIVE_ENV already has a cleanup address or model"
+elif [ "$DRY" = 1 ]; then
+  echo "  would set the cleanup address of handy-live in $LIVE_ENV"
+else
+  mkdir -p "$(dirname "$LIVE_ENV")"
+  backup "$LIVE_ENV"
+  # A last line with no line end must not run into the new line.
+  if [ -n "$(tail -c1 "$LIVE_ENV" 2>/dev/null)" ]; then echo >>"$LIVE_ENV"; fi
+  printf '%s\n' "$LIVE_URL" >>"$LIVE_ENV"
+  echo "  handy-live uses handy-guard for the cleanup ($LIVE_ENV)"
 fi
 
 step "5. handy-sweep and the helper scripts"
