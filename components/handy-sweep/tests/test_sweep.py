@@ -69,6 +69,22 @@ class T(unittest.TestCase):
         self.assertIn("| wig on/wake on | wig on | 1 |", txt)
         self.assertIn("| wig on | 1 |", txt)
 
+    def test_reports_are_private(self):
+        d = Path(tempfile.mkdtemp())
+        out = d / "out"
+        hs.open_archive(d / "a.sqlite").close()
+        for p in (hs.report(d / "a.sqlite", out), hs.report_new(d / "a.sqlite", out, 0)):
+            self.assertEqual(stat.S_IMODE(p.stat().st_mode), 0o600)
+        # A report that is there from an older version becomes private too.
+        earlier = out / "handy-sweep-2020-01-01.md"
+        earlier.write_text("x")
+        (out / "handy-sweep-gone.md").symlink_to("no-file")  # does not stop the sweep
+        for old in (p, earlier):
+            old.chmod(0o644)
+        hs.report_new(d / "a.sqlite", out, 0)
+        for old in (p, earlier):
+            self.assertEqual(stat.S_IMODE(old.stat().st_mode), 0o600)
+
     def test_analyze_dropped(self):
         _, dr = hs.analyze([("a heiku b", "a haiku b"), ("heiku x", "haiku x")])
         self.assertEqual(dr["heiku"], 2)

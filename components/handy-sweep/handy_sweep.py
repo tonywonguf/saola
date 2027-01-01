@@ -11,6 +11,7 @@ import sqlite3
 import sys
 import time
 from collections import Counter
+from contextlib import suppress
 from itertools import pairwise
 from pathlib import Path
 
@@ -157,6 +158,17 @@ def render(rows, days, today, total):
     return "\n".join(out) + "\n"
 
 
+def write_private(path, text):
+    """A report has words of the dictations, so only its owner can read it."""
+    fd = os.open(path, os.O_CREAT | os.O_WRONLY | os.O_TRUNC, 0o600)
+    with open(fd, "w", encoding="utf-8") as f:
+        os.fchmod(fd, 0o600)
+        f.write(text)
+    for old in Path(path).parent.glob("handy-sweep-*.md"):
+        with suppress(OSError):  # a broken link or a file that goes away must not stop the sweep
+            old.chmod(0o600)
+
+
 def report(arch=ARCHIVE, out_dir=OUT_DIR, days=7, now=None):
     now = now or time.time()
     db = open_archive(arch)
@@ -168,7 +180,7 @@ def report(arch=ARCHIVE, out_dir=OUT_DIR, days=7, now=None):
     today = datetime.date.fromtimestamp(now).isoformat()
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     p = Path(out_dir) / f"handy-sweep-{today}.md"
-    p.write_text(render(rows, days, today, total))
+    write_private(p, render(rows, days, today, total))
     return p
 
 
@@ -217,7 +229,7 @@ def report_new(arch, out_dir, since_count, now=None):
     text = render(rows, None, today, total)
     Path(out_dir).mkdir(parents=True, exist_ok=True)
     p = Path(out_dir) / f"handy-sweep-{today}-n{total}.md"
-    p.write_text(text)
+    write_private(p, text)
     return p
 
 

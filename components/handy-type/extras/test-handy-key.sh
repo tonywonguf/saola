@@ -42,8 +42,10 @@ check() {
 
 echo "== demo from a mixed state applies the full demo setup"
 setup live external_script
+chmod 600 "$S"
 "$KEY" demo
 check "demo setup" "$(state)" "live none"
+check "private settings stay private" "$(stat -c %a "$S")" "600"
 check "daily paste method saved" "$(cat "$T/state/handy-key/daily-paste-method")" "external_script"
 check "recording started" "$(toggles)" "1"
 

@@ -30,7 +30,8 @@ def apply(s, handy_type):
         custom = {"id": "custom", "label": "Custom", "allow_base_url_edit": True,
                   "models_endpoint": "/models", "supports_structured_output": False}
         providers.append(custom)
-    custom["base_url"] = "http://localhost:11436/v1"
+    # The address and not "localhost": that name is also ::1, where handy-guard does not listen.
+    custom["base_url"] = "http://127.0.0.1:11436/v1"
     s.setdefault("post_process_models", {})["custom"] = "s1-mini"
     prompts = [p for p in s.get("post_process_prompts", []) if p.get("id") != PROMPT_ID]
     prompts.append({"id": PROMPT_ID, "name": "S1-mini cleanup", "prompt": PROMPT})
