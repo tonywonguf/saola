@@ -287,6 +287,32 @@ fn log_run(line: &str) {
     }
 }
 
+/// Clears the arguments in the memory of this process. Handy gives the text as
+/// an argument, and each user of the computer can read the arguments of a
+/// process (`/proc/PID/cmdline`) for as long as it types. The program name
+/// stays. Call this after the arguments are copied.
+fn clear_args() {
+    let Ok(stat) = std::fs::read_to_string("/proc/self/stat") else {
+        return;
+    };
+    // proc_pid_stat(5): field 2 is the name in parentheses, and it can hold
+    // spaces. Fields 48 and 49 are the start and the end of the arguments.
+    let Some((_, rest)) = stat.rsplit_once(')') else {
+        return;
+    };
+    let field = |n: usize| rest.split_whitespace().nth(n - 3)?.parse::<usize>().ok();
+    let (Some(start), Some(end)) = (field(48), field(49)) else {
+        return;
+    };
+    let name = std::env::args_os().next().map_or(0, |a| a.len() + 1);
+    if start == 0 || start + name >= end {
+        return;
+    }
+    // SAFETY: the kernel put the arguments at start..end, in writable memory
+    // of this process. The program has its own copies and only one thread.
+    unsafe { std::ptr::write_bytes((start + name) as *mut u8, 0, end - start - name) };
+}
+
 /// Reads the text from stdin. Stops at the end of the input, or when no
 /// data comes for 2 s, so that an open pipe that never sends anything does
 /// not hang the program.
@@ -342,6 +368,7 @@ fn main() -> ExitCode {
     }
     warnings.extend(cfg.apply_env(|k| std::env::var(k).ok()));
     let args: Vec<String> = std::env::args().skip(1).collect();
+    clear_args();
     let raw = match parse_args(&mut cfg, &args) {
         Ok(Some(t)) => t,
         Ok(None) => {
