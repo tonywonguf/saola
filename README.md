@@ -144,6 +144,6 @@ The other tools do not have these parts:
 
 ## Privacy and security
 
-No audio and no text goes out of the computer. handy-guard and the Ollama server listen only on 127.0.0.1. handy-guard refuses a request whose Host header is not `localhost` or `127.0.0.1`. The logs hold counts and times, not the dictated text. The saved last dictation and the transcript archive are readable only by their owner (mode 600).
+No audio and no text goes out of the computer. handy-guard and the Ollama server listen only on 127.0.0.1. handy-guard refuses a request whose Host header is not `localhost` or `127.0.0.1`. It also refuses a request with the headers that a browser adds for a web page (`Origin`, `Sec-Fetch-Site`). The logs hold counts and times, not the dictated text. The saved last dictation and the transcript archive are readable only by their owner (mode 600).
 
 Each model download has a SHA-256 value. A file with an incorrect value is erased.
