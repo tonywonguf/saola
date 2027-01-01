@@ -13,9 +13,11 @@ the cleaned text word by word. Each op tells the animation what to do:
 from __future__ import annotations
 
 import difflib
+import ipaddress
 import json
 import os
 import re
+import urllib.parse
 import urllib.request
 
 # Any OpenAI-compatible chat endpoint and model can do the cleanup.
@@ -40,6 +42,15 @@ def messages(raw: str, model: str = MODEL) -> list[dict]:
     return [{"role": "system", "content": GENERIC}, {"role": "user", "content": raw}]
 
 
+def is_local(url: str) -> bool:
+    """True if the URL names this computer."""
+    host = urllib.parse.urlsplit(url).hostname or ""
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return host == "localhost"
+
+
 def cleanup(raw: str, timeout: float = 5.0, url: str = URL, model: str = MODEL) -> str:
     """Returns the cleaned text, or the raw text if the model fails."""
     if not raw.strip():
@@ -54,8 +65,10 @@ def cleanup(raw: str, timeout: float = 5.0, url: str = URL, model: str = MODEL) 
         }
     ).encode()
     req = urllib.request.Request(url, body, {"Content-Type": "application/json"})
+    # urllib also uses http_proxy for this computer. A local request goes direct.
+    proxies = [urllib.request.ProxyHandler({})] if is_local(url) else []
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.build_opener(*proxies).open(req, timeout=timeout) as r:
             text = json.load(r)["choices"][0]["message"]["content"].strip()
     except (OSError, ValueError, KeyError, IndexError):
         return raw
